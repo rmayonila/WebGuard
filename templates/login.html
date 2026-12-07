@@ -1,0 +1,87 @@
+{% extends "base.html" %} {% block title %}Log in · WebGuard{% endblock %} {%
+block content %}
+<section class="auth-page">
+  <div class="auth-wrap">
+    <a class="auth-back" href="{{ auth_back_url }}">&#8592; Back</a>
+    <a class="brand auth-brand" href="{{ url_for('login') }}">
+      <img
+        src="{{ url_for('static', filename='images/webguard_logo.jpg') }}"
+        alt="WebGuard logo"
+        class="brand-logo"
+      />
+      <span>WebGuard</span>
+    </a>
+    <div class="panel auth-card">
+      <p class="eyebrow">Your security workspace</p>
+      <h1>Welcome!</h1>
+      <p class="subtitle">
+        Log in to evaluate reported links and record analyst decisions.
+      </p>
+      <form class="auth-form" method="post" action="{{ url_for('login') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <label for="username"
+          >Username
+          <input
+            id="username"
+            name="username"
+            autocomplete="username"
+            minlength="3"
+            maxlength="40"
+            required
+          />
+        </label>
+        <label for="password"
+          >Password
+          <span class="password-input-wrap">
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
+            <button
+              class="password-visibility-toggle"
+              type="button"
+              aria-label="Show password"
+              aria-pressed="false"
+              aria-controls="password"
+            >
+              <svg
+                class="eye-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="2.7"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                />
+              </svg>
+            </button>
+          </span>
+        </label>
+        <button class="primary-button" type="submit">Log in</button>
+      </form>
+      <p class="auth-switch">
+        Need an account? Contact your Senior Security Analyst / Administrator.
+      </p>
+    </div>
+    <p class="auth-footnote">
+      URL checks never open submitted sites. Each analysis automatically checks
+      the domain with VirusTotal and URLhaus when configured; URL paths and
+      queries are not shared.
+    </p>
+  </div>
+</section>
+{% endblock %}

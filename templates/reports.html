@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Executive reports · WebGuard{% endblock %}
+{% block content %}
+<p class="eyebrow">Senior analyst reporting</p>
+<div class="report-page-heading">
+  <div>
+    <h1>Executive reports</h1>
+    <p class="subtitle">A concise view of review activity and senior decisions for leadership reporting.</p>
+  </div>
+  <div class="report-download-actions">
+    <a class="primary-button download-report-button" href="{{ url_for('download_report_pdf') }}">Download executive PDF</a>
+    <a class="secondary-button download-report-button" href="{{ url_for('download_report') }}">Download CSV data</a>
+  </div>
+</div>
+
+<section class="stats-grid reports-stats-grid" aria-label="Executive report metrics">
+  <div class="panel stat-card">
+    <div class="stat-heading">
+      <p class="stat-label">All-time verdicts</p>
+      <p class="stat-value stat-number">{{ total_reviewed }}</p>
+    </div>
+    <p class="stat-note">Final analyst decisions recorded</p>
+  </div>
+  <div class="panel stat-card">
+    <div class="stat-heading">
+      <p class="stat-label">Last 7 days</p>
+      <p class="stat-value stat-number">{{ weekly_total_count }}</p>
+    </div>
+    <p class="stat-note">Reviewed from {{ report_start_label }} to {{ report_end_label }}</p>
+  </div>
+  <div class="panel stat-card">
+    <div class="stat-heading">
+      <p class="stat-label">Senior approval rate</p>
+      <p class="stat-value stat-number">{{ approval_rate }}%</p>
+    </div>
+    <p class="stat-note">{{ approved_count }} verdict(s) approved</p>
+  </div>
+  <div class="panel stat-card">
+    <div class="stat-heading">
+      <p class="stat-label">Action required</p>
+      <p class="stat-value stat-number">{{ action_required_count }}</p>
+    </div>
+    <p class="stat-note">{{ feedback_count }} recheck · {{ awaiting_approval_count }} awaiting approval</p>
+  </div>
+</section>
+
+<div class="reports-grid">
+  <section class="panel report-activity-panel" aria-labelledby="report-activity-title">
+    <div class="section-heading">
+      <div>
+        <h2 id="report-activity-title">Review activity</h2>
+        <p class="note">Daily reviews for the last 7 calendar days</p>
+      </div>
+      <span class="report-period">{{ report_start_label }} - {{ report_end_label }}</span>
+    </div>
+    <div class="report-activity-chart" role="list" aria-label="Daily review count">
+      {% for day in weekly_activity %}
+        <div class="report-activity-day" role="listitem">
+          <strong class="report-activity-count">{{ day.count }}</strong>
+          <div class="report-activity-track">
+            <span
+              class="report-activity-bar"
+              style="height: {{ day.bar_height }}%"
+              role="img"
+              aria-label="{{ day.count }} reviews on {{ day.weekday }}, {{ day.date }}"
+            ></span>
+          </div>
+          <span class="report-activity-weekday">{{ day.weekday }}</span>
+          <span class="report-activity-date">{{ day.date }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel executive-brief-panel" aria-labelledby="executive-brief-title">
+    <div class="section-heading">
+      <div>
+        <h2 id="executive-brief-title">Executive brief</h2>
+        <p class="note">Leadership-ready highlights</p>
+      </div>
+    </div>
+    {% if weekly_total_count %}
+      <p class="executive-brief-copy">
+        The team reviewed <strong>{{ weekly_total_count }}</strong> verdict(s)
+        during this reporting period, averaging <strong>{{ weekly_average }}</strong>
+        per day.
+      </p>
+      <div class="executive-highlight">
+        <span class="executive-highlight-label">Busiest day</span>
+        <strong>{{ peak_day.weekday }}, {{ peak_day.date }}</strong>
+        <span>{{ peak_day.count }} review(s)</span>
+      </div>
+    {% else %}
+      <p class="executive-brief-copy">
+        No verdicts were reviewed during this reporting period.
+      </p>
+      <div class="executive-highlight">
+        <span class="executive-highlight-label">Next step</span>
+        <strong>Continue monitoring</strong>
+        <span>New reviews will appear in the activity chart.</span>
+      </div>
+    {% endif %}
+    <div class="executive-metric-list">
+      <div>
+        <span>Senior review coverage</span>
+        <strong>{{ senior_review_coverage }}%</strong>
+      </div>
+      <div>
+        <span>Awaiting approval</span>
+        <strong>{{ awaiting_approval_count }}</strong>
+      </div>
+      <div>
+        <span>Returned for recheck</span>
+        <strong>{{ feedback_count }}</strong>
+      </div>
+    </div>
+    <a class="text-link executive-audit-link" href="{{ url_for('audit_log') }}">View audit history →</a>
+  </section>
+</div>
+
+<section class="panel report-verdicts-panel" aria-labelledby="report-verdicts-title">
+  <div class="section-heading">
+    <div>
+      <h2 id="report-verdicts-title">URL verdict records</h2>
+      <p class="note">All {{ reviewed_entries|length }} active analyst-reviewed records from the audit history.</p>
+    </div>
+    <a class="text-link" href="{{ url_for('audit_log') }}">Open audit history →</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Submitted URL</th><th>Verdict</th><th>Submitted by</th><th>Time</th></tr></thead>
+      <tbody>
+        {% for entry in reviewed_entries %}
+          <tr class="report-verdict-row">
+            <td class="url-cell">{{ entry.url }}</td>
+            <td><span class="verdict-badge" data-verdict="{{ entry.verdict }}">{{ entry.verdict }}</span></td>
+            <td>{{ entry.analyst.username if entry.analyst else "Unknown analyst" }}</td>
+            <td>{{ entry.timestamp.strftime("%b %d, %Y %H:%M UTC") }}</td>
+          </tr>
+        {% else %}
+          <tr><td class="empty-state" colspan="4">No analyst verdicts have been recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

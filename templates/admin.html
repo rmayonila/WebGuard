@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Administration · WebGuard{% endblock %}
+{% block content %}
+<section class="admin-page">
+  <div class="admin-page-heading">
+    <div>
+      <p class="eyebrow">Senior Security Analyst / Administrator controls</p>
+      <h1>Administration</h1>
+      <p class="subtitle">Manage accounts, access roles, and monitoring integrations.</p>
+    </div>
+    <span class="admin-status"><span aria-hidden="true"></span>Admin console active</span>
+  </div>
+
+  <section class="admin-summary-grid" aria-label="Administration summary">
+    <div class="panel admin-summary-card">
+      <div class="admin-summary-icon" aria-hidden="true">US</div>
+      <div>
+        <div class="stat-heading">
+          <p class="stat-label">User accounts</p>
+          <p class="admin-summary-value">{{ user_count }}</p>
+        </div>
+        <p class="stat-note">{{ administrator_count }} administrator · {{ analyst_count }} analyst</p>
+      </div>
+    </div>
+    <div class="panel admin-summary-card {% if urlhaus_configured %}is-configured{% else %}is-not-configured{% endif %}">
+      <div class="integration-dot" aria-hidden="true"></div>
+      <div>
+        <p class="stat-label">URLhaus connector</p>
+        <p class="admin-summary-status">{{ "Configured" if urlhaus_configured else "Not configured" }}</p>
+        <p class="stat-note">{% if urlhaus_configured %}Domain lookups available{% else %}URLHAUS_AUTH_KEY required{% endif %}</p>
+      </div>
+    </div>
+    <div class="panel admin-summary-card {% if virustotal_configured %}is-configured{% else %}is-not-configured{% endif %}">
+      <div class="integration-dot" aria-hidden="true"></div>
+      <div>
+        <p class="stat-label">VirusTotal connector</p>
+        <p class="admin-summary-status">{{ "Configured" if virustotal_configured else "Not configured" }}</p>
+        <p class="stat-note">{% if virustotal_configured %}Domain lookups available{% else %}VIRUSTOTAL_API_KEY required{% endif %}</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="admin-layout">
+    <section class="panel admin-create-panel">
+      <div class="admin-section-heading">
+        <div>
+          <p class="admin-section-kicker">New account</p>
+          <h2>Create a user</h2>
+        </div>
+        <span class="admin-section-icon" aria-hidden="true">+</span>
+      </div>
+      <p class="admin-section-description">Create an account and securely share its credentials.</p>
+      <form class="review-form admin-create-form" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="action" value="create_user">
+        <label for="new_username">Username</label>
+        <input id="new_username" name="new_username" autocomplete="off" minlength="3" maxlength="40" placeholder="Enter username" required>
+        <label for="new_password">Password</label>
+        <span class="password-input-wrap admin-password-input-wrap">
+          <input
+            id="new_password"
+            name="new_password"
+            type="password"
+            autocomplete="new-password"
+            minlength="12"
+            aria-describedby="new-password-requirements"
+            placeholder="Enter a strong password"
+            required
+          >
+          <button
+            class="password-visibility-toggle"
+            type="button"
+            aria-label="Show password"
+            aria-pressed="false"
+            aria-controls="new_password"
+          >
+            <svg class="eye-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="12" cy="12" r="2.7" stroke="currentColor" stroke-width="1.8"/>
+            </svg>
+          </button>
+        </span>
+        <small class="password-requirements" id="new-password-requirements">At least 12 characters, with uppercase and lowercase letters, a number, and a special character.</small>
+        <label for="new_role">Account role</label>
+        <select id="new_role" name="new_role" required>
+          {% for role in role_options %}
+            <option value="{{ role }}" {% if role == "Security Analyst" %}selected{% endif %}>{{ "Junior Analyst" if role == "Security Analyst" else role }}</option>
+          {% endfor %}
+        </select>
+        <button class="primary-button" type="submit">Create account</button>
+      </form>
+    </section>
+
+    <section class="panel admin-users-panel">
+      <div class="admin-section-heading">
+        <div>
+          <p class="admin-section-kicker">Access control</p>
+          <h2>User accounts <span class="admin-count">{{ user_count }}</span></h2>
+        </div>
+      </div>
+      <p class="admin-section-description">Manage account roles. At least one administrator must remain.</p>
+      <div class="table-wrap admin-users-table">
+        <table>
+          <thead><tr><th>Account</th><th>Role</th><th>Access management</th></tr></thead>
+          <tbody>
+            {% for user in users %}
+              <tr>
+                <td>
+                  <div class="admin-user">
+                    <span class="admin-user-avatar" aria-hidden="true">{{ user.username[0]|upper }}</span>
+                    <span>
+                      <strong>{{ user.username }}</strong>
+                      {% if user.id == current_user.id %}<small>Current account</small>{% endif %}
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <span class="role-badge {% if user.is_administrator %}administrator{% else %}analyst{% endif %}">
+                    {{ "Administrator" if user.is_administrator else "Junior Analyst" }}
+                  </span>
+                  {% if user.is_suspended %}
+                    <span class="role-badge suspended">Suspended</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if user.id == current_user.id %}
+                    <span class="account-protected">Protected</span>
+                  {% else %}
+                    <form class="inline-form admin-role-form" method="post">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                      <input type="hidden" name="user_id" value="{{ user.id }}">
+                      <select id="user-role-{{ user.id }}" name="role" aria-label="Role for {{ user.username }}" data-role-select hidden>
+                        {% for role in role_options %}
+                          <option value="{{ role }}" {% if user.role == role %}selected{% endif %}>{{ role }}</option>
+                        {% endfor %}
+                      </select>
+                      <button
+                        class="primary-button admin-icon-button"
+                        type="submit"
+                        aria-label="Save role"
+                        title="Save role"
+                        data-save-role
+                        name="action"
+                        value="update_role"
+                        hidden
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                      </button>
+                      <button
+                        class="logout-button admin-icon-button admin-edit-button"
+                        type="button"
+                        aria-label="Edit role"
+                        title="Edit role"
+                        aria-expanded="false"
+                        aria-controls="user-role-{{ user.id }}"
+                        data-edit-role
+                      >
+                        <svg data-edit-icon viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path d="m14 5 5 5M4 20l4.5-1 10.1-10.1a2.1 2.1 0 0 0-3-3L5.5 16 4 20Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <svg data-cancel-icon viewBox="0 0 24 24" fill="none" aria-hidden="true" hidden>
+                          <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                      </button>
+                      <button
+                        class="admin-icon-button admin-suspend-button"
+                        type="submit"
+                        name="action"
+                        value="toggle_suspension"
+                        aria-label="{{ 'Reactivate' if user.is_suspended else 'Suspend' }} {{ user.username }}'s account"
+                        title="{{ 'Reactivate' if user.is_suspended else 'Suspend' }} account"
+                        data-account-status-action
+                        data-suspended="{{ 'true' if user.is_suspended else 'false' }}"
+                        data-account-name="{{ user.username }}"
+                      >
+                        {% if user.is_suspended %}
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/>
+                          <path d="m10 8 6 4-6 4V8Z" fill="currentColor"/>
+                        </svg>
+                        {% else %}
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/>
+                          <path d="M9 8v8M15 8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                        {% endif %}
+                      </button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination table-pagination" aria-label="User account pages">
+        <span>Page {{ users_pagination.page }} of {{ users_pagination.pages or 1 }} · {{ users_pagination.total }} account(s)</span>
+        <div>
+          {% if users_pagination.has_prev %}
+            <a class="text-link" href="{{ url_for('admin', page=users_pagination.prev_num) }}">← Previous</a>
+          {% endif %}
+          {% if users_pagination.has_next %}
+            <a class="text-link" href="{{ url_for('admin', page=users_pagination.next_num) }}">Next →</a>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+  </div>
+
+</section>
+{% endblock %}

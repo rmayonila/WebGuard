@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · WebGuard{% endblock %}
+{% block content %}
+{% if current_user.is_administrator %}
+<p class="eyebrow">Senior analyst monitoring</p>
+<h1>Verdict monitoring</h1>
+<p class="subtitle">Monitor analyst verdicts and review submitted feedback without changing decisions.</p>
+{% else %}
+<header class="junior-dashboard-intro">
+  <div>
+    <p class="eyebrow">Junior Analyst workspace</p>
+    <h1>Dashboard</h1>
+    <p class="subtitle">Review URL and domain signals, record your verdict, and follow senior feedback in Notifications.</p>
+  </div>
+  <a class="primary-button dashboard-analyze-button" href="{{ url_for('analyze_url') }}">
+    Analyze URL <span aria-hidden="true">→</span>
+  </a>
+</header>
+{% endif %}
+
+<section class="stats-grid{% if current_user.is_security_analyst %} junior-dashboard-stats{% endif %}" aria-label="Review statistics">
+  <a class="panel stat-card stat-card-link" href="{{ url_for('reports') if current_user.is_administrator else url_for('review_queue') }}">
+    <div class="stat-heading">
+      <p class="stat-label">{{ "Verdicts recorded" if current_user.is_administrator else "Items in your queue" }}</p>
+      <p class="stat-value stat-number">{{ reviewed_count if current_user.is_administrator else pending_count }}</p>
+    </div>
+    <p class="stat-note">{{ "Final analyst decisions across all submissions" if current_user.is_administrator else "New submissions and senior feedback to recheck" }}</p>
+    <span class="stat-card-link-action">{{ "View reports" if current_user.is_administrator else "Open analyst queue" }} <span aria-hidden="true">→</span></span>
+  </a>
+  <a class="panel stat-card stat-card-link" href="{{ url_for('audit_log') }}">
+    <div class="stat-heading">
+      <p class="stat-label">{{ "Needs recheck" if current_user.is_administrator else "Human-reviewed decisions" }}</p>
+      <p class="stat-value stat-number">{{ feedback_count if current_user.is_administrator else reviewed_count }}</p>
+    </div>
+    <p class="stat-note">{{ "Feedback waiting on junior analysts" if current_user.is_administrator else "Verdicts you have submitted" }}</p>
+    <span class="stat-card-link-action">{{ "View audit history" if current_user.is_administrator else "View review history" }} <span aria-hidden="true">→</span></span>
+  </a>
+  {% if current_user.is_administrator %}
+    <a class="panel stat-card stat-card-link" href="{{ url_for('reports') }}">
+      <p class="stat-label">Decision model</p>
+      <p class="stat-value stat-word">Human-led</p>
+      <p class="stat-note">Read-only monitoring role</p>
+      <span class="stat-card-link-action">View reporting overview <span aria-hidden="true">→</span></span>
+    </a>
+  {% else %}
+    <a class="panel stat-card stat-card-link" href="{{ url_for('review_queue') }}">
+      <div class="stat-heading">
+        <p class="stat-label">Needs recheck</p>
+        <p class="stat-value stat-number">{{ analyst_recheck_count }}</p>
+      </div>
+      <p class="stat-note">Senior feedback is waiting for your update</p>
+      <span class="stat-card-link-action">Recheck feedback <span aria-hidden="true">→</span></span>
+    </a>
+  {% endif %}
+</section>
+
+{% if current_user.is_security_analyst %}
+<section class="panel weekly-verdict-panel junior-weekly-submission-panel" aria-labelledby="junior-submissions-title">
+  <div class="junior-weekly-heading">
+    <div>
+      <h2 id="junior-submissions-title">Submissions per week</h2>
+      <p class="note">Last 8 weeks · Monday-Sunday</p>
+    </div>
+    <div class="junior-weekly-actions">
+      <div class="junior-weekly-total" aria-label="{{ weekly_submission_total }} total submissions in the last 8 weeks">
+        <strong>{{ weekly_submission_total }}</strong>
+        <span>LINKS<br>SUBMITTED</span>
+      </div>
+      <a class="text-link" href="{{ url_for('review_queue') }}">Open analyst queue →</a>
+    </div>
+  </div>
+  {% if weekly_submission_total %}
+    <div class="weekly-verdict-chart" role="list" aria-label="Weekly URL submission totals">
+      {% for week in weekly_submissions %}
+        <div class="weekly-verdict-row" role="listitem">
+          <div class="weekly-verdict-bar-area">
+            <div
+              class="weekly-verdict-track"
+              role="img"
+              aria-label="{{ week.count }} URL submissions for the week of {{ week.label }}"
+            ><span style="height: {{ week.percentage }}%"></span></div>
+            <strong class="weekly-verdict-count">{{ week.count }}</strong>
+          </div>
+          <span class="weekly-verdict-label">{{ week.label }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="weekly-empty-state">
+      <span class="weekly-empty-icon" aria-hidden="true">8W</span>
+      <div>
+        <strong>No submissions in the last 8 weeks</strong>
+        <p>Analyze a URL to start your first submission.</p>
+      </div>
+    </div>
+  {% endif %}
+</section>
+{% else %}
+<section class="panel">
+  <div class="section-heading">
+    <h2>Latest analyst verdicts</h2>
+    <a class="text-link" href="{{ url_for('reports') }}">Open reports →</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Submitted URL</th><th>Verdict</th><th>Submitted by</th><th>Time</th><th></th></tr></thead>
+      <tbody>
+        {% for entry in recent_entries %}
+          <tr>
+            <td class="url-cell">{{ entry.url }}</td>
+            <td><span class="verdict-badge" data-verdict="{{ entry.verdict }}">{{ entry.verdict }}</span></td>
+            <td>{{ entry.analyst.username if entry.analyst else "Unknown analyst" }}</td>
+            <td>{{ entry.timestamp.strftime("%b %d, %Y %H:%M UTC") }}</td>
+            <td>
+              <button
+                class="text-link verdict-details-button"
+                type="button"
+                data-open-verdict-summary
+                aria-haspopup="dialog"
+                aria-controls="verdict-summary-{{ entry.id }}"
+              >Details</button>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td class="empty-state" colspan="5">No analyst verdicts have been recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Showing the latest five analyst verdicts. Open reports to view the complete record.</p>
+  <p class="note">Verdicts shown here are set by analysts. Senior analysts can approve or return feedback without changing a decision.</p>
+</section>
+{% endif %}
+
+{% if current_user.is_security_analyst %}
+<section class="panel junior-history-panel">
+  <div class="section-heading">
+    <div>
+      <h2>Reviewed link history</h2>
+      <p class="note">Showing your latest five reviewed links. View all history for the complete record.</p>
+    </div>
+    <a class="text-link" href="{{ url_for('audit_log') }}">View all history →</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>URL</th><th>Verdict</th><th>Senior review</th><th>Reviewed</th></tr></thead>
+      <tbody>
+        {% for entry in reviewed_history %}
+          <tr>
+            <td class="url-cell">{{ entry.url }}</td>
+            <td><span class="verdict-badge" data-verdict="{{ entry.verdict }}">{{ entry.verdict }}</span></td>
+            <td>
+              {% if entry.senior_review_status == "APPROVED" %}
+                <span class="approval-badge approved">Approved</span>
+              {% elif entry.senior_review_status == "FEEDBACK_REQUIRED" %}
+                <span class="approval-badge feedback-required">Feedback — recheck</span>
+              {% elif entry.senior_review_status == "RESUBMITTED" %}
+                <span class="approval-badge awaiting-approval">Recheck submitted — awaiting {{ entry.approval_round_label }} approval</span>
+              {% else %}
+                <span class="approval-badge awaiting-approval">Awaiting approval</span>
+              {% endif %}
+            </td>
+            <td>{{ entry.reviewed_at.strftime("%b %d, %Y %H:%M UTC") if entry.reviewed_at else "—" }}</td>
+          </tr>
+        {% else %}
+          <tr><td class="empty-state" colspan="4">Your reviewed links will appear here.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if current_user.is_administrator %}
+{% for entry in recent_entries %}
+  {% if entry.verdict != "UNREVIEWED" %}
+    <dialog
+      class="verdict-summary-dialog"
+      id="verdict-summary-{{ entry.id }}"
+      aria-labelledby="verdict-summary-title-{{ entry.id }}"
+    >
+      <div class="verdict-summary-header">
+        <div>
+          <p class="eyebrow">Analyst decision</p>
+          <h2 id="verdict-summary-title-{{ entry.id }}">Verdict summary</h2>
+        </div>
+        <span class="verdict-badge" data-verdict="{{ entry.verdict }}">{{ entry.verdict }}</span>
+      </div>
+      <dl class="verdict-summary-meta">
+        <div>
+          <dt>Submitted URL</dt>
+          <dd class="review-url">{{ entry.url }}</dd>
+        </div>
+        <div>
+          <dt>Submitted by</dt>
+          <dd>{{ entry.analyst.username if entry.analyst else "Unknown analyst" }}</dd>
+        </div>
+        <div>
+          <dt>Senior review</dt>
+          <dd>{% if entry.senior_review_status == "APPROVED" %}Approved{% elif entry.senior_review_status == "FEEDBACK_REQUIRED" %}Feedback sent — recheck required{% elif entry.senior_review_status == "RESUBMITTED" %}Junior recheck submitted — awaiting {{ entry.approval_round_label }} approval{% else %}Awaiting approval{% endif %}</dd>
+        </div>
+      </dl>
+      <section class="verdict-summary-notes">
+        <h3>Analyst notes</h3>
+        <p>{{ entry.analyst_notes or "No investigation notes were recorded." }}</p>
+      </section>
+      {% if entry.senior_feedback %}
+        <section class="verdict-summary-notes">
+          <h3>{{ "Feedback to recheck" if entry.senior_review_status == "FEEDBACK_REQUIRED" else "Previous senior feedback" }}</h3>
+          <p>{{ entry.senior_feedback }}</p>
+        </section>
+      {% endif %}
+      {% set flagged = entry.evidence|selectattr("state", "equalto", "flagged")|list %}
+      {% if flagged %}
+        <section class="verdict-summary-signals">
+          <h3>Flagged signals <span class="signal-count">({{ flagged|length }})</span></h3>
+          <ul class="compact-evidence">
+            {% for item in flagged %}
+              <li>{{ item.title }}: {{ item.detail }}</li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endif %}
+      <div class="verdict-summary-actions">
+        <button class="logout-button" type="button" data-close-verdict-summary>Close</button>
+      </div>
+    </dialog>
+  {% endif %}
+{% endfor %}
+{% endif %}
+{% endblock %}

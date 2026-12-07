@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="{{ '#071426' if request.endpoint == 'index' else '#f5f8f6' }}">
+    <title>{% block title %}WebGuard{% endblock %}</title>
+    <script>
+      (function () {
+        try {
+          document.documentElement.dataset.theme =
+            localStorage.getItem("webguard-theme") === "light" ? "light" : "dark";
+        } catch (_error) {
+          document.documentElement.dataset.theme = "dark";
+        }
+      })();
+    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='30') }}">
+    <script defer src="{{ url_for('static', filename='js/main.js', v='12') }}"></script>
+  </head>
+  <body>
+    <div class="app-shell{% if current_user.is_authenticated %} authenticated-shell{% endif %}">
+      {% if current_user.is_authenticated %}
+        <aside class="sidebar">
+          <a class="brand sidebar-brand" href="{{ url_for('dashboard') }}">
+            <img
+              src="{{ url_for('static', filename='images/webguard_logo.jpg') }}"
+              alt="WebGuard logo"
+              class="brand-logo"
+            >
+            <span class="brand-copy">
+              <span class="brand-name">WebGuard <small>SOC RISK</small></span>
+              <span class="brand-caption">EVALUATOR</span>
+            </span>
+          </a>
+          <nav class="sidebar-nav" aria-label="Main navigation">
+            <p class="nav-group-title">Main</p>
+            <a class="sidebar-link{% if request.endpoint == 'dashboard' %} active{% endif %}" href="{{ url_for('dashboard') }}">
+              <span class="sidebar-icon" aria-hidden="true">▦</span>Dashboard
+            </a>
+            {% if current_user.is_security_analyst %}
+              <p class="nav-group-title">Analyst tools</p>
+              <a class="sidebar-link{% if request.endpoint == 'analyze_url' %} active{% endif %}" href="{{ url_for('analyze_url') }}">
+                <span class="sidebar-icon" aria-hidden="true">⌕</span>Analyze URL
+              </a>
+              <a class="sidebar-link{% if request.endpoint in ['review_queue', 'review'] %} active{% endif %}" href="{{ url_for('review_queue') }}">
+                <span class="sidebar-icon" aria-hidden="true">◷</span>Analyst Queue
+                {% if queue_count %}<span class="nav-count">{{ queue_count }}</span>{% endif %}
+              </a>
+              <a class="sidebar-link{% if request.endpoint == 'audit_log' %} active{% endif %}" href="{{ url_for('audit_log') }}">
+                <span class="sidebar-icon" aria-hidden="true">☷</span>Review History
+              </a>
+            {% endif %}
+            {% if current_user.is_administrator %}
+              <p class="nav-group-title">Monitoring</p>
+              <a class="sidebar-link{% if request.endpoint == 'reports' %} active{% endif %}" href="{{ url_for('reports') }}">
+                <span class="sidebar-icon" aria-hidden="true">▤</span>Reports
+              </a>
+              <a class="sidebar-link{% if request.endpoint == 'audit_log' %} active{% endif %}" href="{{ url_for('audit_log') }}">
+                <span class="sidebar-icon" aria-hidden="true">☷</span>Audit History
+              </a>
+              <p class="nav-group-title">Administration</p>
+              <a class="sidebar-link{% if request.endpoint == 'admin' %} active{% endif %}" href="{{ url_for('admin') }}">
+                <span class="sidebar-icon" aria-hidden="true">⚙</span>Admin Settings
+              </a>
+            {% endif %}
+          </nav>
+          <div class="sidebar-account">
+            <span class="account-avatar" aria-hidden="true">♙</span>
+            <span class="account-copy">
+              <strong>{{ "Junior Analyst" if current_user.is_security_analyst else current_user.role }}</strong>
+              <small>{{ current_user.username }} · SOC Operations</small>
+            </span>
+          </div>
+        </aside>
+        <header class="topbar">
+          <div class="page-heading">
+            <strong>
+              {% if request.endpoint == "reports" %}Reports
+              {% elif request.endpoint == "review_queue" %}Analyst Queue
+              {% elif request.endpoint == "analyze_url" %}Analyze URL
+              {% elif request.endpoint == "audit_log" %}{{ "Audit History" if current_user.is_administrator else "Review History" }}
+              {% elif request.endpoint == "review" %}Verdict Details
+              {% elif request.endpoint == "admin" %}Administration
+              {% else %}Dashboard{% endif %}
+            </strong>
+            <span>WebGuard / {% if request.endpoint == "reports" %}Verdict Reports{% elif request.endpoint == "analyze_url" %}URL Analysis{% elif request.endpoint == "review_queue" %}Analyst Queue{% elif request.endpoint == "audit_log" %}{{ "Audit History" if current_user.is_administrator else "Review History" }}{% elif request.endpoint == "review" %}Verdict Details{% elif request.endpoint == "admin" %}SOC Settings{% else %}SOC Risk Evaluator{% endif %}</span>
+          </div>
+          <div class="nav-right">
+            <div class="notification-center" data-notification-center>
+              <button
+                class="notification-toggle"
+                type="button"
+                aria-label="Notifications{% if unread_notification_count %}, {{ unread_notification_count }} unread{% endif %}"
+                aria-expanded="false"
+                aria-controls="notification-panel"
+                data-notification-toggle
+              >
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                {% if unread_notification_count %}
+                  <span class="notification-badge" aria-hidden="true">
+                    {{ unread_notification_count if unread_notification_count < 100 else "99+" }}
+                  </span>
+                {% endif %}
+              </button>
+              <section
+                class="notification-panel"
+                id="notification-panel"
+                aria-label="Recent notifications"
+                data-notification-panel
+                hidden
+              >
+                <header class="notification-panel-header">
+                  <div>
+                    <strong>Notifications</strong>
+                    <span>{{ unread_notification_count }} unread</span>
+                  </div>
+                  {% if unread_notification_count %}
+                    <form action="{{ url_for('mark_notifications_read') }}" method="post">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                      <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+                      <button class="notification-mark-read" type="submit">Mark all read</button>
+                    </form>
+                  {% endif %}
+                </header>
+                {% if notifications %}
+                  <ul class="notification-list">
+                    {% for notification in notifications %}
+                      <li class="notification-entry{% if notification.read_at is none %} unread{% endif %}">
+                        <form action="{{ url_for('open_notification', notification_id=notification.id) }}" method="post">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                          <button class="notification-item" type="submit">
+                            <span class="notification-message">{{ notification.message }}</span>
+                            <time datetime="{{ notification.created_at.isoformat() }}">{{ notification.created_at.strftime("%b %d, %H:%M") }}</time>
+                          </button>
+                        </form>
+                      </li>
+                    {% endfor %}
+                  </ul>
+                {% else %}
+                  <p class="notification-empty">No recent activity to show.</p>
+                {% endif %}
+              </section>
+            </div>
+            <span class="system-status"><span aria-hidden="true"></span>System Active</span>
+            <time class="system-clock" id="system-clock"></time>
+            <button
+              class="theme-toggle dashboard-theme-toggle"
+              type="button"
+              aria-label="Switch to light mode"
+              aria-pressed="false"
+              data-theme-toggle
+            >
+              <span class="theme-toggle-icon theme-icon-moon" aria-hidden="true">☾</span>
+              <span class="theme-toggle-icon theme-icon-sun" aria-hidden="true">☀</span>
+              <span class="theme-toggle-label" data-theme-label>Dark</span>
+            </button>
+            <form class="logout-form" action="{{ url_for('logout') }}" method="post">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="logout-button" type="submit">Sign out</button>
+            </form>
+          </div>
+        </header>
+      {% endif %}
+      <main class="{% if request.endpoint == 'login' %}auth-main{% elif request.endpoint == 'index' %}landing-main{% else %}main{% endif %}">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-list" role="status">
+              {% for category, message in messages %}
+                <div class="flash {{ category }}">{{ message }}</div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+      </main>
+      {% if current_user.is_authenticated %}
+        <dialog
+          class="action-confirmation-dialog"
+          data-action-confirmation
+          aria-labelledby="action-confirmation-title"
+          aria-describedby="action-confirmation-message"
+        >
+          <div class="confirmation-dialog-icon" aria-hidden="true">!</div>
+          <h2 id="action-confirmation-title" data-confirmation-title>Confirm action</h2>
+          <p id="action-confirmation-message" data-confirmation-message></p>
+          <div class="confirmation-dialog-actions">
+            <button class="logout-button" type="button" data-cancel-confirmation autofocus>Cancel</button>
+            <button class="primary-button confirmation-dialog-confirm" type="button" data-confirm-action>Confirm</button>
+          </div>
+        </dialog>
+        <footer class="app-footer">
+          <span>WebGuard v1.0 · Cybersecurity Operations Center</span>
+          <span>Built with Flask + SQLite · <strong>Human-Verified Decisions</strong></span>
+        </footer>
+      {% endif %}
+    </div>
+  </body>
+</html>

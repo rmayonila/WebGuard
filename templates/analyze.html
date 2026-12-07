@@ -1,0 +1,33 @@
+{% extends "base.html" %} {% block title %}Analyze URL · WebGuard{% endblock %}
+{% block content %}
+<p class="eyebrow">Security operations center</p>
+<h1>Analyze a URL</h1>
+<p class="subtitle">
+  Review technical signals for a submitted link, then send it to the analyst
+  queue.
+</p>
+
+<section class="panel scan-panel">
+  <h2>Submit a URL for review</h2>
+  <p>
+    WebGuard analyzes URL text only. It never opens the submitted site, resolves
+    its address, or follows redirects.
+  </p>
+  <form class="scan-form" method="post" action="{{ url_for('analyze_url') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input
+      id="url"
+      name="url"
+      type="url"
+      maxlength="2048"
+      placeholder="https://example.com/path"
+      required
+    />
+    <button class="primary-button" type="submit">Analyze and queue</button>
+    <p class="note scan-form-note">
+      When configured, VirusTotal and URLhaus receive only the domain—not the
+      full URL, path, or query.
+    </p>
+  </form>
+</section>
+{% endblock %}

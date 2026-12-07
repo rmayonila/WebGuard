@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}WebGuard | Security operations{% endblock %}
+{% block content %}
+<section class="landing-page">
+  <div class="landing-shell">
+    <header class="landing-header">
+      <a class="brand auth-brand" href="{{ url_for('index') }}">
+        <img
+          src="{{ url_for('static', filename='images/webguard_logo.jpg') }}"
+          alt="WebGuard logo"
+          class="brand-logo"
+        >
+        <span>WebGuard</span>
+      </a>
+      <div class="landing-actions">
+        <a class="primary-button landing-button" href="{{ url_for('login') }}">Account log in</a>
+        <button
+          class="theme-toggle"
+          type="button"
+          aria-label="Switch to light mode"
+          aria-pressed="false"
+          data-theme-toggle
+        >
+          <span class="theme-toggle-icon theme-icon-moon" aria-hidden="true">☾</span>
+          <span class="theme-toggle-icon theme-icon-sun" aria-hidden="true">☀</span>
+          <span class="theme-toggle-label" data-theme-label>Dark</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="landing-hero">
+      <div class="landing-copy">
+        <p class="eyebrow">Security operations, made clearer</p>
+        <h1>Assess <span>risky links.</span><br>Stop incidents earlier.</h1>
+        <p class="subtitle">
+          Review suspicious URLs, understand the evidence, and record analyst decisions
+          in one focused security workspace.
+        </p>
+        <p class="landing-trust">Analyst-led decisions <span aria-hidden="true">·</span> Submitted sites are never opened</p>
+      </div>
+
+      <div class="landing-features" id="features">
+        <a class="landing-feature" id="workflow" href="{{ url_for('login') }}">
+          <span class="landing-feature-index">01</span>
+          <span>
+            <strong>Explainable analysis</strong>
+            <small>See the signals behind each URL assessment.</small>
+          </span>
+          <span class="landing-feature-arrow" aria-hidden="true">↗</span>
+        </a>
+        <a class="landing-feature" href="{{ url_for('login') }}">
+          <span class="landing-feature-index">02</span>
+          <span>
+            <strong>Analyst review</strong>
+            <small>Record decisions and investigation notes.</small>
+          </span>
+          <span class="landing-feature-arrow" aria-hidden="true">↗</span>
+        </a>
+        <a class="landing-feature" id="privacy" href="{{ url_for('login') }}">
+          <span class="landing-feature-index">03</span>
+          <span>
+            <strong>Audit history</strong>
+            <small>Keep verdicts searchable and accountable.</small>
+          </span>
+          <span class="landing-feature-arrow" aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,229 @@
+<dialog
+  class="verdict-summary-dialog evidence-review-dialog"
+  id="evidence-review-{{ entry.id }}"
+  aria-labelledby="evidence-review-title-{{ entry.id }}"
+  data-risk-assessment
+  {% if not current_user.is_administrator and (entry.verdict == "UNREVIEWED" or entry.senior_review_status == "FEEDBACK_REQUIRED") %}data-verdict-select-id="verdict-{{ entry.id }}"{% endif %}
+>
+  {% set analyst_can_edit = not current_user.is_administrator and (entry.verdict == "UNREVIEWED" or entry.senior_review_status == "FEEDBACK_REQUIRED") %}
+  {% macro analyst_feedback_card(record) %}
+    <section class="senior-feedback-summary analyst-feedback-card" aria-label="Senior analyst feedback">
+      <div>
+        <p class="analyst-feedback-heading">{{ "Feedback to recheck" if record.senior_review_status == "FEEDBACK_REQUIRED" else "Previous senior feedback" }}</p>
+        <p>{{ record.senior_feedback }}</p>
+      </div>
+      <span class="approval-badge {{ 'feedback-required' if record.senior_review_status == 'FEEDBACK_REQUIRED' else 'awaiting-approval' if record.senior_review_status == 'RESUBMITTED' else 'approved' }}">
+        {{ "Recheck required" if record.senior_review_status == "FEEDBACK_REQUIRED" else "Awaiting " ~ record.approval_round_label ~ " approval" if record.senior_review_status == "RESUBMITTED" else "Resolved" }}
+      </span>
+      <p class="note analyst-feedback-meta">
+        From {{ record.feedback_author.username if record.feedback_author else "Unknown senior analyst" }}{% if record.feedback_at %} · {{ record.feedback_at.strftime("%b %d, %Y %H:%M UTC") }}{% endif %}
+      </p>
+    </section>
+  {% endmacro %}
+  <div class="verdict-summary-header">
+    <div>
+      <p class="eyebrow">Verdict record</p>
+      <h2 id="evidence-review-title-{{ entry.id }}">Full details</h2>
+    </div>
+    <div class="verdict-summary-header-actions">
+      <span class="verdict-badge" data-verdict="{{ entry.verdict }}">{{ entry.verdict }}</span>
+      <button
+        class="logout-button modal-close-button"
+        type="button"
+        aria-label="Close verdict record"
+        title="Close"
+        data-close-evidence-review
+      >×</button>
+    </div>
+  </div>
+
+  <dl class="verdict-summary-meta evidence-review-meta">
+    <div>
+      <dt>Submitted URL</dt>
+      <dd class="review-url">{{ entry.url }}</dd>
+    </div>
+    <div>
+      <dt>Submitted by</dt>
+      <dd>{{ entry.analyst.username if entry.analyst else "Unknown analyst" }}</dd>
+    </div>
+    <div>
+      <dt>Submitted</dt>
+      <dd>{{ entry.timestamp.strftime("%b %d, %Y %H:%M UTC") }}</dd>
+    </div>
+    <div>
+      <dt>Senior review</dt>
+      <dd>
+        {% if entry.senior_review_status == "APPROVED" %}Approved
+        {% elif entry.senior_review_status == "FEEDBACK_REQUIRED" %}Feedback sent — awaiting analyst recheck
+        {% elif entry.senior_review_status == "RESUBMITTED" %}Junior recheck submitted — awaiting {{ entry.approval_round_label }} approval
+        {% else %}Awaiting approval{% endif %}
+      </dd>
+    </div>
+  </dl>
+
+  {% if entry.verdict == "UNREVIEWED" %}
+    <p class="evidence-review-pending">This URL has not been reviewed yet. Record its first verdict below.</p>
+  {% else %}
+    <section class="verdict-summary-notes">
+      <h3>Latest analyst notes</h3>
+      <p>{{ entry.analyst_notes or "No investigation notes were recorded." }}</p>
+    </section>
+  {% endif %}
+
+  {% if entry.senior_feedback and not current_user.is_administrator and not analyst_can_edit %}
+    {{ analyst_feedback_card(entry) }}
+  {% endif %}
+
+  <section class="verdict-summary-signals">
+    <div class="risk-assessment-card compact-risk-assessment">
+      <div class="risk-assessment-heading">
+        <div>
+          <p class="eyebrow">Heuristic assessment</p>
+          <h3>Risk score</h3>
+        </div>
+        <strong class="risk-score-value"><span data-risk-score>{{ entry.risk_assessment.risk_score }}</span><span>%</span></strong>
+      </div>
+      <div
+        class="risk-meter"
+        role="progressbar"
+        aria-label="Heuristic risk score"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="{{ entry.risk_assessment.risk_score }}"
+        data-risk-meter
+      ><span data-risk-meter-fill style="width: {{ entry.risk_assessment.risk_score }}%"></span></div>
+      <div class="risk-assessment-footer">
+        <span>Suggested verdict: <strong data-risk-recommendation>{{ entry.risk_assessment.recommended_verdict }}</strong></span>
+        <span>Weighted signals, not probability</span>
+      </div>
+      <p class="note">A low score is not proof of safety; review the evidence before deciding.</p>
+    </div>
+    <h3>Technical evidence</h3>
+    <ul class="evidence-list">
+      {% for item in entry.evidence %}
+        {% set signal_weight = risk_weights.get(item.category, 0) %}
+        {% set signal_false_positive = item.category in entry.false_positive_categories %}
+        <li class="evidence-item" data-state="{{ item.state }}" data-risk-weight="{{ signal_weight }}" data-false-positive="{{ 'true' if signal_false_positive else 'false' }}">
+          <span class="evidence-icon" aria-hidden="true">{{ "!" if item.state == "flagged" else "?" if item.state in ["unavailable", "not_configured", "not_queried"] else "✓" }}</span>
+          <div>
+            <strong>{{ item.title }}</strong>
+            <p>{{ item.detail }}</p>
+            {% if item.state == "flagged" and analyst_can_edit %}
+              <label class="false-positive-control">
+                <input
+                  type="checkbox"
+                  name="false_positive_categories"
+                  value="{{ item.category }}"
+                  form="verdict-review-form-{{ entry.id }}"
+                  data-false-positive-toggle
+                  {% if signal_false_positive %}checked{% endif %}
+                >
+                Mark as possible false positive
+              </label>
+            {% elif signal_false_positive %}
+              <span class="false-positive-mark">Marked as possible false positive</span>
+            {% endif %}
+          </div>
+          <span class="evidence-item-meta">
+            <span class="evidence-state">{{ item.state|replace("_", " ") }}</span>
+            <span class="evidence-risk-points" data-risk-points>{% if item.state == "flagged" and not signal_false_positive %}+{{ signal_weight }} pts{% else %}0 pts{% endif %}</span>
+          </span>
+        </li>
+      {% else %}
+        <li class="empty-state">No evidence details were saved for this URL.</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <div class="evidence-review-lower-grid{% if (entry.decision_history or (analyst_can_edit and entry.senior_feedback)) and (current_user.is_administrator or analyst_can_edit) %} has-history{% endif %}">
+    {% if entry.decision_history or (analyst_can_edit and entry.senior_feedback) %}
+      <section class="verdict-summary-signals analyst-review-history">
+        {% if entry.decision_history %}
+          <h3>Previous decisions</h3>
+          <ol class="decision-history">
+            {% for decision in entry.decision_history|reverse %}
+              <li>
+                <div class="decision-history-head">
+                  <strong>{{ decision.verdict }}{% if decision.override %} · OVERRIDE{% endif %}</strong>
+                  <span class="note">{{ decision.reviewer }} · <time datetime="{{ decision.timestamp }}">{{ decision.display_timestamp }}</time></span>
+                </div>
+                {% if decision.risk_score is defined %}
+                  <p class="decision-risk-score">Heuristic score: {{ decision.risk_score }}% · Suggested: {{ decision.recommended_verdict }}</p>
+                {% endif %}
+                <p>{{ decision.notes }}</p>
+                {% if decision.false_positive_categories %}
+                  <p class="decision-false-positive">Possible false positives: {{ decision.false_positive_categories|join(", ")|replace("_", " ") }}</p>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ol>
+        {% endif %}
+        {% if not current_user.is_administrator and entry.senior_feedback %}
+          {{ analyst_feedback_card(entry) }}
+        {% endif %}
+        {% if analyst_can_edit and entry.senior_review_status == "FEEDBACK_REQUIRED" %}
+          <div class="analyst-recheck-instructions">
+            <h3>Review senior feedback</h3>
+            <p class="evidence-review-hint">Check the senior analyst's feedback, update your assessment if needed, then resubmit it for approval.</p>
+          </div>
+        {% endif %}
+      </section>
+    {% endif %}
+
+    {% if current_user.is_administrator %}
+      <section class="verdict-summary-notes">
+        <h3>Senior review</h3>
+        <div class="senior-review-toolbar">
+          {% if entry.senior_review_status == "APPROVED" %}
+            <p class="approval-badge approved">Approved</p>
+          {% elif entry.senior_review_status == "FEEDBACK_REQUIRED" %}
+            <p class="approval-badge feedback-required">Sent to analyst for recheck</p>
+          {% elif entry.senior_review_status == "RESUBMITTED" %}
+            <p class="approval-badge awaiting-approval">Junior recheck submitted — awaiting your {{ entry.approval_round_label }} approval</p>
+          {% else %}
+            <p class="approval-badge awaiting-approval">Awaiting approval</p>
+          {% endif %}
+          {% if entry.senior_review_status in ["PENDING", "RESUBMITTED"] %}
+            <form method="post" action="{{ url_for('approve_verdict', audit_id=entry.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="primary-button compact-button" type="submit">Approve verdict</button>
+            </form>
+          {% endif %}
+        </div>
+        {% if entry.senior_feedback %}
+          <div class="senior-feedback-summary">
+            <p>{{ entry.senior_feedback }}</p>
+            <span class="note">Last updated by {{ entry.feedback_author.username if entry.feedback_author else "Unknown senior analyst" }}{% if entry.feedback_at %} · {{ entry.feedback_at.strftime("%b %d, %Y %H:%M UTC") }}{% endif %}</span>
+          </div>
+        {% endif %}
+        <form class="review-form evidence-review-form" method="post" action="{{ url_for('save_verdict_feedback', audit_id=entry.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label for="senior-feedback-{{ entry.id }}">Feedback for the analyst</label>
+          <textarea id="senior-feedback-{{ entry.id }}" name="senior_feedback" maxlength="5000" rows="2" required></textarea>
+          <button class="logout-button compact-button" type="submit">{{ "Send updated feedback" if entry.senior_review_status == "FEEDBACK_REQUIRED" else "Send feedback to analyst" }}</button>
+        </form>
+      </section>
+    {% elif analyst_can_edit %}
+      <section class="verdict-summary-notes">
+        {% if entry.senior_review_status != "FEEDBACK_REQUIRED" %}
+          <h3>Record your verdict</h3>
+          <p class="evidence-review-hint">Choose the best-supported classification and explain your decision in the notes.</p>
+        {% endif %}
+        <form class="review-form evidence-review-form" id="verdict-review-form-{{ entry.id }}" method="post" action="{{ url_for('review', audit_id=entry.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label for="verdict-{{ entry.id }}">Official verdict</label>
+          <select id="verdict-{{ entry.id }}" name="verdict" required>
+            {% for verdict in verdict_options %}
+              <option value="{{ verdict }}" {% if entry.verdict == verdict or (entry.verdict == "UNREVIEWED" and entry.risk_assessment.recommended_verdict == verdict) %}selected{% endif %}>{{ verdict }}</option>
+            {% endfor %}
+          </select>
+          <label for="analyst-notes-{{ entry.id }}">Investigation notes</label>
+          <textarea id="analyst-notes-{{ entry.id }}" name="analyst_notes" maxlength="5000" rows="3" required>{{ entry.analyst_notes or "" }}</textarea>
+          <div class="verdict-summary-actions">
+            <button class="primary-button compact-button" type="submit">{{ "Resubmit for senior approval" if entry.senior_review_status == "FEEDBACK_REQUIRED" else "Save verdict" }}</button>
+          </div>
+        </form>
+      </section>
+    {% endif %}
+  </div>
+</dialog>

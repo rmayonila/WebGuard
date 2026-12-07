@@ -1,0 +1,118 @@
+{% extends "base.html" %} {% block title %}Analyst queue · WebGuard{% endblock %}
+{% block content %}
+<p class="eyebrow">Security operations center</p>
+<h1>Analyst Queue</h1>
+<p class="subtitle">
+  Review new URL submissions and senior feedback, then record or recheck each
+  verdict.
+</p>
+
+<section class="panel queue-panel">
+  <div class="queue-panel-head">
+    <div>
+      <span class="pending-mark" aria-hidden="true">◷</span>
+      <strong>Pending reviews</strong>
+      <span class="queue-total">{{ entries.total }} URL(s)</span>
+    </div>
+    <a
+      class="primary-button queue-analyze-button"
+      href="{{ url_for('analyze_url') }}"
+      >＋ Analyze New URL</a
+    >
+  </div>
+  {% if entries.items %}
+  <div class="table-wrap">
+    <table class="queue-table">
+      <colgroup>
+        <col class="queue-url-column">
+        <col class="queue-evidence-column">
+        <col class="queue-verdict-column">
+        <col class="queue-date-column">
+        <col class="queue-action-column">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Submitted URL</th>
+          <th>Evidence flags</th>
+          <th>Verdict</th>
+          <th>Submitted</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in entries.items %}
+        <tr>
+          <td class="url-cell" data-label="Submitted URL">{{ entry.url }}</td>
+          <td data-label="Evidence flags">
+            {% set flagged = entry.evidence|selectattr("state", "equalto",
+            "flagged")|list %}
+            <span class="queue-signal-count">
+              <strong>{{ flagged|length }}</strong>
+              {{ "flagged signal" if flagged|length == 1 else "flagged signals" }}
+            </span>
+          </td>
+          <td data-label="Verdict">
+            {% if entry.senior_review_status == "FEEDBACK_REQUIRED" %}
+              <span class="verdict-badge" data-verdict="{{ entry.verdict }}">{{ entry.verdict }}</span>
+              <p class="audit-note"><span class="approval-badge feedback-required">Senior feedback</span></p>
+              <p class="audit-note">Recheck requested — please review the feedback.</p>
+            {% else %}
+              <span class="verdict-badge" data-verdict="{{ entry.verdict }}">UNREVIEWED</span>
+              <p class="audit-note">Not yet reviewed — awaiting verdict.</p>
+            {% endif %}
+          </td>
+          <td class="queue-date-cell" data-label="Submitted">
+            <time datetime="{{ entry.timestamp.isoformat() }}">
+              <span>{{ entry.timestamp.strftime("%b %d, %Y") }}</span>
+              <span>{{ entry.timestamp.strftime("%H:%M UTC") }}</span>
+            </time>
+          </td>
+          <td data-label="Details">
+            <button
+              class="primary-link evidence-review-trigger queue-review-action"
+              type="button"
+              data-open-evidence-review
+              aria-haspopup="dialog"
+              aria-controls="evidence-review-{{ entry.id }}"
+              aria-label="Details for {{ entry.url }}"
+              title="Details"
+            ><span aria-hidden="true">ⓘ</span></button>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td class="empty-state" colspan="5">
+            The analyst queue is clear. New submissions and feedback requests will appear here.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="pagination table-pagination" aria-label="Analyst queue pages">
+    <span>Page {{ entries.page }} of {{ entries.pages or 1 }} · {{ entries.total }} URL(s)</span>
+    <div>
+      {% if entries.has_prev %}
+        <a class="text-link" href="{{ url_for('review_queue', page=entries.prev_num) }}">← Previous</a>
+      {% endif %}
+      {% if entries.has_next %}
+        <a class="text-link" href="{{ url_for('review_queue', page=entries.next_num) }}">Next →</a>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div class="queue-empty">
+    <span class="caught-up-icon" aria-hidden="true">✓</span>
+    <h2>All Caught Up!</h2>
+    <p>No new submissions or senior feedback are waiting.</p>
+  </div>
+  {% endif %}
+</section>
+<p class="note queue-note">
+  Flags are evidence indicators only; the system does not automatically classify
+  a URL as safe or malicious.
+</p>
+{% for entry in entries.items %}
+  {% include "_evidence_review_modal.html" %}
+{% endfor %}
+{% endblock %}

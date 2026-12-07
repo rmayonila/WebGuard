@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Review URL · WebGuard{% endblock %}
+{% block content %}
+<p class="eyebrow">{{ "Read-only monitoring" if current_user.is_administrator else ("Senior feedback recheck" if needs_recheck else "Analyst review") }}</p>
+<h1>{{ "Verdict details" if current_user.is_administrator else "Review URL evidence" }}</h1>
+<p class="subtitle">Review the URL and domain signals. The suggested verdict is advisory; you make the final decision.</p>
+
+<section class="panel">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">Submitted URL</p>
+      <div class="review-url">{{ entry.url }}</div>
+    </div>
+    <span class="verdict-badge" data-verdict="{{ entry.verdict }}">{{ entry.verdict }}</span>
+  </div>
+  <p class="note">Submitted by {{ entry.analyst.username if entry.analyst else "Unknown analyst" }} on {{ entry.timestamp.strftime("%b %d, %Y %H:%M UTC") }}.</p>
+</section>
+
+{% if entry.senior_feedback %}
+<section class="panel">
+  <h2>Senior analyst feedback</h2>
+  <p class="audit-note">{{ entry.senior_feedback }}</p>
+  <p class="note">From {{ entry.feedback_author.username if entry.feedback_author else "Unknown senior analyst" }}{% if entry.feedback_at %} · {{ entry.feedback_at.strftime("%b %d, %Y %H:%M UTC") }}{% endif %}</p>
+  {% if needs_recheck %}
+    <p class="approval-badge feedback-required">Please recheck this verdict and resubmit it for approval.</p>
+  {% else %}
+    <p class="note">This feedback is no longer awaiting recheck.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section
+  class="panel evidence-panel"
+  data-risk-assessment
+  {% if can_review %}data-verdict-select-id="verdict"{% endif %}
+>
+  <div class="risk-assessment-card">
+    <div class="risk-assessment-heading">
+      <div>
+        <p class="eyebrow">Heuristic assessment</p>
+        <h2>Risk score</h2>
+      </div>
+      <strong class="risk-score-value"><span data-risk-score>{{ entry.risk_assessment.risk_score }}</span><span>%</span></strong>
+    </div>
+    <div
+      class="risk-meter"
+      role="progressbar"
+      aria-label="Heuristic risk score"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="{{ entry.risk_assessment.risk_score }}"
+      data-risk-meter
+    ><span data-risk-meter-fill style="width: {{ entry.risk_assessment.risk_score }}%"></span></div>
+    <div class="risk-assessment-footer">
+      <span>Suggested verdict: <strong data-risk-recommendation>{{ entry.risk_assessment.recommended_verdict }}</strong></span>
+      <span>Advisory only</span>
+    </div>
+    <p class="note">This percentage is a weighted count of configured URL and domain signals, not a probability. A low score does not prove a URL is safe.</p>
+  </div>
+  <div class="section-heading">
+    <h2>Transparent signal breakdown</h2>
+    <span class="signal-count">{{ entry.evidence|length }} checks</span>
+  </div>
+  <ul class="evidence-list">
+    {% for item in entry.evidence %}
+      {% set signal_weight = risk_weights.get(item.category, 0) %}
+      {% set signal_false_positive = item.category in entry.false_positive_categories %}
+      <li
+        class="evidence-item"
+        data-state="{{ item.state }}"
+        data-risk-weight="{{ signal_weight }}"
+        data-false-positive="{{ 'true' if signal_false_positive else 'false' }}"
+      >
+        <span class="evidence-icon" aria-hidden="true">{{ "!" if item.state == "flagged" else "?" if item.state in ["unavailable", "not_configured", "not_queried"] else "✓" }}</span>
+        <div>
+          <strong>{{ item.title }}</strong>
+          <p>{{ item.detail }}</p>
+          {% if item.state == "flagged" and can_review %}
+            <label class="false-positive-control">
+              <input
+                type="checkbox"
+                name="false_positive_categories"
+                value="{{ item.category }}"
+                form="review-verdict-form"
+                data-false-positive-toggle
+                {% if signal_false_positive %}checked{% endif %}
+              >
+              Mark as possible false positive
+            </label>
+          {% elif signal_false_positive %}
+            <span class="false-positive-mark">Marked as possible false positive</span>
+          {% endif %}
+        </div>
+        <span class="evidence-item-meta">
+          <span class="evidence-state">{{ item.state|replace("_", " ") }}</span>
+          <span class="evidence-risk-points" data-risk-points>{% if item.state == "flagged" and not signal_false_positive %}+{{ signal_weight }} pts{% else %}0 pts{% endif %}</span>
+        </span>
+      </li>
+    {% else %}
+      <li class="empty-state">No evidence details were saved for this record.</li>
+    {% endfor %}
+  </ul>
+  <p class="note">The domain look-alike check uses a small built-in brand list and string similarity. A clear result is not proof of legitimacy.</p>
+</section>
+
+{% if current_user.is_administrator %}
+<p class="note">Senior analysts can approve the verdict or send feedback from Audit History. They cannot change the analyst's decision.</p>
+{% endif %}
+
+{% if can_review %}
+<section class="panel verdict-panel">
+  <h2>{{ "Review senior feedback" if needs_recheck else "Record your verdict" }}</h2>
+  {% if needs_recheck %}
+    <p class="note">Review the feedback, update your assessment if needed, then resubmit it for senior approval.</p>
+  {% else %}
+    <p class="note">Choose the closest risk classification based on your investigation and record concise notes. These are analyst decisions; URL checks do not automatically classify attacks or inspect email content.</p>
+  {% endif %}
+  <form class="review-form analyst-verdict-form" id="review-verdict-form" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="verdict-form-fields">
+      <div class="verdict-form-field verdict-choice-field">
+        <label for="verdict">Official verdict</label>
+        <select id="verdict" name="verdict" required>
+          {% for verdict in verdict_options %}
+            <option value="{{ verdict }}" {% if entry.verdict == verdict or (entry.verdict == "UNREVIEWED" and entry.risk_assessment.recommended_verdict == verdict) %}selected{% endif %}>{{ verdict }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="verdict-form-field verdict-notes-field">
+        <label for="analyst_notes">Investigation notes</label>
+        <textarea id="analyst_notes" name="analyst_notes" maxlength="5000" rows="5" required>{{ entry.analyst_notes or "" }}</textarea>
+      </div>
+      <button class="primary-button verdict-submit-button" type="submit">{{ "Resubmit for senior approval" if needs_recheck else "Save analyst verdict" }}</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+{% if entry.decision_history %}
+<section class="panel">
+  <h2>Decision history</h2>
+  <ol class="decision-history">
+    {% for decision in entry.decision_history|reverse %}
+      <li>
+        <div class="section-heading">
+          <strong>{{ decision.verdict }}{% if decision.override %} · OVERRIDE{% endif %}</strong>
+          <time datetime="{{ decision.timestamp }}">{{ decision.display_timestamp }}</time>
+        </div>
+        <p>{{ decision.notes }}</p>
+        {% if decision.false_positive_categories %}
+          <p class="decision-false-positive">Possible false positives: {{ decision.false_positive_categories|join(", ")|replace("_", " ") }}</p>
+        {% endif %}
+        <span class="note">Recorded by {{ decision.reviewer }}</span>
+      </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+{% endblock %}
