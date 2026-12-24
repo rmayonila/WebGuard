@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Archive · WebGuard{% endblock %}
+{% block content %}
+<p class="eyebrow">Archived verdict records</p>
+<h1>Archive</h1>
+<p class="subtitle">Records are restorable for {{ archive_retention_days }} days after archiving, then removed from the archive database.</p>
+
+<section class="panel">
+  <div class="table-wrap">
+    <table class="audit-history-table">
+      <colgroup>
+        <col class="audit-url-column">
+        <col class="audit-verdict-column">
+        <col class="audit-status-column">
+        <col class="audit-action-column">
+      </colgroup>
+      <thead><tr><th>URL</th><th>Verdict</th><th>Archived</th><th></th></tr></thead>
+      <tbody>
+        {% for entry in entries %}
+          <tr>
+            <td class="url-cell audit-url-cell"><span title="{{ entry.url }}">{{ entry.url }}</span></td>
+            <td><span class="verdict-badge" data-verdict="{{ entry.verdict }}">{{ entry.verdict }}</span></td>
+            <td>
+              <time datetime="{{ entry.archived_at.isoformat() }}">{{ entry.archived_at.strftime("%b %d, %Y %H:%M UTC") }}</time>
+            </td>
+            <td>
+              <form
+                class="inline-form"
+                action="{{ url_for('restore_audit_record', archived_id=entry.id) }}"
+                method="post"
+                data-confirm
+                data-confirm-title="Restore this record?"
+                data-confirm-message="It will be moved back into audit history."
+              >
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button
+                  class="icon-action-button audit-history-restore-button"
+                  type="submit"
+                  aria-label="Restore {{ entry.url }}"
+                  title="Restore this archived record"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M4 4v6h6M5.5 9.5A8 8 0 1 1 12 20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td class="empty-state" colspan="4">No archive records are currently available.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

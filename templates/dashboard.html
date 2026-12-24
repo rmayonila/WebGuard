@@ -197,7 +197,7 @@
         </div>
         <div>
           <dt>Senior review</dt>
-          <dd>{% if entry.senior_review_status == "APPROVED" %}Approved{% elif entry.senior_review_status == "FEEDBACK_REQUIRED" %}Feedback sent — recheck required{% elif entry.senior_review_status == "RESUBMITTED" %}Junior recheck submitted — awaiting {{ entry.approval_round_label }} approval{% else %}Awaiting approval{% endif %}</dd>
+          <dd>{% if entry.senior_review_status == "APPROVED" %}Approved{% elif entry.senior_review_status == "FEEDBACK_REQUIRED" %}FOR CHECKING — recheck required{% elif entry.senior_review_status == "RESUBMITTED" %}Junior recheck submitted — awaiting {{ entry.approval_round_label }} approval{% else %}Awaiting approval{% endif %}</dd>
         </div>
       </dl>
       <section class="verdict-summary-notes">

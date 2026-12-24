@@ -6,18 +6,40 @@
 <p class="subtitle">{{ "A concise list of analyst verdicts. Open a record for evidence, notes, approval, and feedback." if current_user.is_administrator else "Search only the URLs you submitted and the verdicts you recorded." }}</p>
 
 <section class="panel">
-  <form class="filter-form" method="get">
-    <label for="q">Search URL or notes</label>
-    <input id="q" name="q" type="search" maxlength="200" value="{{ query_text }}" placeholder="URL or note">
-    <label for="verdict">Verdict</label>
-    <select id="verdict" name="verdict">
-      <option value="">All verdicts</option>
-      {% for option in verdict_options %}
-        <option value="{{ option }}" {% if verdict_filter == option %}selected{% endif %}>{{ option }}</option>
-      {% endfor %}
-    </select>
-    <button class="primary-button" type="submit">Filter</button>
-  </form>
+  <div class="audit-history-toolbar">
+    <form class="filter-form" method="get">
+      <label for="q">Search URL or notes</label>
+      <input id="q" name="q" type="search" maxlength="200" value="{{ query_text }}" placeholder="URL or note">
+      <label for="verdict">Verdict</label>
+      <select id="verdict" name="verdict">
+        <option value="">All verdicts</option>
+        {% for option in verdict_options %}
+          <option value="{{ option }}" {% if verdict_filter == option %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+      </select>
+      <button class="primary-button" type="submit">Filter</button>
+    </form>
+
+    <form class="audit-history-export" method="get" action="{{ url_for('download_audit_history_pdf') }}" aria-label="Download audit history PDF">
+      <input type="hidden" name="q" value="{{ query_text }}">
+      <input type="hidden" name="verdict" value="{{ verdict_filter }}">
+      <label class="sr-only" for="audit-history-export-scope">What to download</label>
+      <select id="audit-history-export-scope" name="scope" title="Choose PDF history scope">
+        <option value="filtered">Current filtered history</option>
+        <option value="all">All available history</option>
+      </select>
+      <button
+        class="icon-action-button audit-history-download-button"
+        type="submit"
+        aria-label="Download audit history as PDF"
+        title="Download PDF"
+      >
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </form>
+  </div>
 
   <div class="table-wrap">
     <table class="audit-history-table">
@@ -37,7 +59,7 @@
               {% if entry.senior_review_status == "APPROVED" %}
                 <span class="approval-badge approved">Approved</span>
               {% elif entry.senior_review_status == "FEEDBACK_REQUIRED" %}
-                <span class="approval-badge feedback-required" title="Awaiting junior recheck">Feedback sent</span>
+                <span class="approval-badge feedback-required" title="Awaiting junior recheck">FOR CHECKING</span>
               {% elif entry.senior_review_status == "RESUBMITTED" %}
                 <span class="approval-badge awaiting-approval" title="Junior recheck submitted — awaiting {{ entry.approval_round_label }} approval">Awaiting {{ entry.approval_round_label }} approval</span>
               {% else %}
@@ -45,15 +67,47 @@
               {% endif %}
             </td>
             <td>
-              <button
-                class="text-link evidence-review-trigger audit-review-button icon-button"
-                type="button"
-                data-open-evidence-review
-                aria-haspopup="dialog"
-                aria-controls="evidence-review-{{ entry.id }}"
-                aria-label="View all details for {{ entry.url }}"
-                title="View details"
-              ><span aria-hidden="true">ⓘ</span></button>
+              <div class="audit-history-row-actions">
+                <button
+                  class="text-link evidence-review-trigger audit-review-button icon-button"
+                  type="button"
+                  data-open-evidence-review
+                  aria-haspopup="dialog"
+                  aria-controls="evidence-review-{{ entry.id }}"
+                  aria-label="View all details for {{ entry.url }}"
+                  title="View details"
+                ><span aria-hidden="true">ⓘ</span></button>
+                <a
+                  class="icon-action-button audit-history-pdf-button"
+                  href="{{ url_for('download_audit_history_pdf', scope='record', record_id=entry.id) }}"
+                  aria-label="Download PDF for {{ entry.url }}"
+                  title="Download this history as PDF"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </a>
+                <form
+                  class="inline-form audit-history-archive-form"
+                  action="{{ url_for('archive_audit_record', audit_id=entry.id) }}"
+                  method="post"
+                  data-confirm
+                  data-confirm-title="Archive this record?"
+                  data-confirm-message="It will remain restorable for {{ archive_retention_days }} days."
+                >
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button
+                    class="icon-action-button audit-history-archive-button"
+                    type="submit"
+                    aria-label="Archive {{ entry.url }}"
+                    title="Archive this history record"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M3 6h18M5 6v14h14V6M9 10h6M4 3h16v3H4V3Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                </form>
+              </div>
             </td>
           </tr>
         {% else %}

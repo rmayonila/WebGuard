@@ -204,6 +204,25 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     });
 
+    document.querySelectorAll("form[data-confirm]").forEach((form) => {
+      form.addEventListener("submit", (event) => {
+        if (bypassConfirmation) {
+          bypassConfirmation = false;
+          return;
+        }
+
+        event.preventDefault();
+        showConfirmation(
+          form,
+          event.submitter,
+          form.dataset.confirmTitle || "Confirm action?",
+          form.dataset.confirmMessage || "Are you sure?",
+          "Confirm",
+          false,
+        );
+      });
+    });
+
     cancelConfirmation.addEventListener("click", () => {
       confirmationDialog.close();
     });

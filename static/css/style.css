@@ -678,7 +678,25 @@ td { padding: 15px 12px; border-top: 1px solid var(--line); font-size: 13px; }
   grid-template-columns: minmax(180px, 1fr) minmax(160px, 230px) auto;
   gap: 8px 12px;
   align-items: end;
+  flex: 1 1 auto;
+  margin-bottom: 0;
+}
+.audit-history-toolbar {
+  display: flex;
+  align-items: end;
+  gap: 12px;
   margin-bottom: 20px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 .filter-form label { grid-row: 1; color: var(--muted); font-size: 12px; font-weight: 600; }
 .filter-form label:first-child { grid-column: 1; }
@@ -696,6 +714,58 @@ td { padding: 15px 12px; border-top: 1px solid var(--line); font-size: 13px; }
 .filter-form input { grid-column: 1; }
 .filter-form select { grid-column: 2; }
 .filter-form button { min-height: 42px; grid-column: 3; }
+.audit-history-export {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  margin-bottom: 0;
+}
+.audit-history-export select {
+  min-width: 205px;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 0 10px;
+}
+.audit-history-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.audit-history-archive-form {
+  display: inline-flex;
+}
+.icon-action-button {
+  width: 34px;
+  height: 34px;
+  min-height: 32px;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 34px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: none;
+}
+.icon-action-button svg {
+  width: 16px;
+  height: 16px;
+}
+.icon-action-button:hover {
+  border-color: #398ce9;
+  background: #152a42;
+  color: #78b8ff;
+}
+.icon-action-button:focus-visible {
+  outline: 2px solid #57a9ff;
+  outline-offset: 3px;
+}
 .filter-form input:focus, .filter-form select:focus, .review-form select:focus, .review-form textarea:focus {
   outline: 0;
   border-color: #69a785;
@@ -1990,8 +2060,8 @@ td { padding: 15px 12px; border-top: 1px solid var(--line); font-size: 13px; }
 }
 .authenticated-shell .audit-url-column { width: 42%; }
 .authenticated-shell .audit-verdict-column { width: 25%; }
-.authenticated-shell .audit-status-column { width: 23%; }
-.authenticated-shell .audit-action-column { width: 10%; }
+.authenticated-shell .audit-status-column { width: 21%; }
+.authenticated-shell .audit-action-column { width: 12%; }
 .authenticated-shell .audit-history-table th {
   padding: 15px 13px;
   border-bottom: 1px solid #1c2a3b;
@@ -2205,6 +2275,17 @@ td { padding: 15px 12px; border-top: 1px solid var(--line); font-size: 13px; }
   .verdict-notes-field { grid-column: 1; grid-row: 2; }
   .verdict-panel .analyst-verdict-form .verdict-submit-button { grid-column: 1; grid-row: 3; }
   .verdict-form-field textarea { min-height: 130px; }
+  .audit-history-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .audit-history-export {
+    width: 100%;
+  }
+  .audit-history-export select {
+    min-width: 0;
+    flex: 1 1 180px;
+  }
 }
 
 @media (max-width: 440px) {

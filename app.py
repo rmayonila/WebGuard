@@ -518,6 +518,65 @@ def migrate_database():
         )
 
 
+ARCHIVE_RETENTION_DAYS = 10
+
+
+def _purge_expired_archives():
+    cutoff = utc_now() - timedelta(days=ARCHIVE_RETENTION_DAYS)
+    expired_entries = ArchivedAuditLog.query.filter(
+        ArchivedAuditLog.archived_at < cutoff
+    ).all()
+    for entry in expired_entries:
+        db.session.delete(entry)
+    return len(expired_entries)
+
+
+def _copy_audit_to_archive(entry):
+    return ArchivedAuditLog(
+        id=entry.id,
+        url=entry.url,
+        is_raw_ip=entry.is_raw_ip,
+        has_typosquatting=entry.has_typosquatting,
+        threat_api_score=entry.threat_api_score,
+        verdict=entry.verdict,
+        analyst_notes=entry.analyst_notes,
+        timestamp=entry.timestamp,
+        analyst_id=entry.analyst_id,
+        evidence_json=entry.evidence_json,
+        reviewer_id=entry.reviewer_id,
+        reviewed_at=entry.reviewed_at,
+        senior_feedback=entry.senior_feedback,
+        feedback_by_id=entry.feedback_by_id,
+        feedback_at=entry.feedback_at,
+        false_positive_categories_json=entry.false_positive_categories_json,
+        senior_review_status=entry.senior_review_status,
+        decision_history_json=entry.decision_history_json,
+    )
+
+
+def _copy_archive_to_audit(entry):
+    return AuditLog(
+        id=entry.id,
+        url=entry.url,
+        is_raw_ip=entry.is_raw_ip,
+        has_typosquatting=entry.has_typosquatting,
+        threat_api_score=entry.threat_api_score,
+        verdict=entry.verdict,
+        analyst_notes=entry.analyst_notes,
+        timestamp=entry.timestamp,
+        analyst_id=entry.analyst_id,
+        evidence_json=entry.evidence_json,
+        reviewer_id=entry.reviewer_id,
+        reviewed_at=entry.reviewed_at,
+        senior_feedback=entry.senior_feedback,
+        feedback_by_id=entry.feedback_by_id,
+        feedback_at=entry.feedback_at,
+        false_positive_categories_json=entry.false_positive_categories_json,
+        senior_review_status=entry.senior_review_status,
+        decision_history_json=entry.decision_history_json,
+    )
+
+
 def _archive_excess_verdicts():
     active_count = AuditLog.query.filter(
         AuditLog.verdict.in_(AUDIT_VERDICTS)
@@ -536,33 +595,7 @@ def _archive_excess_verdicts():
         .all()
     )
     archived_ids = [entry.id for entry in oldest_entries]
-    db.session.add_all(
-        [
-            ArchivedAuditLog(
-                id=entry.id,
-                url=entry.url,
-                is_raw_ip=entry.is_raw_ip,
-                has_typosquatting=entry.has_typosquatting,
-                threat_api_score=entry.threat_api_score,
-                verdict=entry.verdict,
-                analyst_notes=entry.analyst_notes,
-                timestamp=entry.timestamp,
-                analyst_id=entry.analyst_id,
-                evidence_json=entry.evidence_json,
-                reviewer_id=entry.reviewer_id,
-                reviewed_at=entry.reviewed_at,
-                senior_feedback=entry.senior_feedback,
-                feedback_by_id=entry.feedback_by_id,
-                feedback_at=entry.feedback_at,
-                false_positive_categories_json=(
-                    entry.false_positive_categories_json
-                ),
-                senior_review_status=entry.senior_review_status,
-                decision_history_json=entry.decision_history_json,
-            )
-            for entry in oldest_entries
-        ]
-    )
+    db.session.add_all([_copy_audit_to_archive(entry) for entry in oldest_entries])
     db.session.flush()
     # Notifications cannot keep links to verdicts removed from the active table.
     Notification.query.filter(
@@ -881,7 +914,7 @@ def review_queue():
     )
     page_number = max(1, request.args.get("page", 1, type=int))
     entries = _paginate_query(
-        entries_query.order_by(AuditLog.timestamp.asc(), AuditLog.id.asc()),
+        entries_query.order_by(AuditLog.timestamp.desc(), AuditLog.id.desc()),
         page_number,
         20,
     )
@@ -1055,7 +1088,256 @@ def audit_log():
         verdict_options=AUDIT_VERDICTS,
         risk_weights=RISK_WEIGHTS,
         open_record_id=open_record_id,
+        archive_retention_days=ARCHIVE_RETENTION_DAYS,
     )
+
+
+@app.post("/audit-log/<int:audit_id>/archive")
+@login_required
+@analyst_required
+@csrf_protected
+def archive_audit_record(audit_id):
+    entry = db.session.get(AuditLog, audit_id)
+    if entry is None:
+        abort(404)
+    if not current_user.is_administrator and entry.analyst_id != current_user.id:
+        abort(403)
+
+    if db.session.get(ArchivedAuditLog, audit_id) is not None:
+        flash("This audit record is already archived.", "error")
+        return redirect(request.referrer or url_for("audit_log"))
+
+    db.session.add(_copy_audit_to_archive(entry))
+    db.session.flush()
+    Notification.query.filter(Notification.audit_id == entry.id).delete(
+        synchronize_session=False
+    )
+    db.session.delete(entry)
+    db.session.commit()
+    flash(f"Audit record #{audit_id} archived.", "success")
+    return redirect(request.referrer or url_for("audit_log"))
+
+
+@app.get("/audit-archive")
+@login_required
+@analyst_required
+def audit_archive():
+    _purge_expired_archives()
+    archived_query = ArchivedAuditLog.query
+    if not current_user.is_administrator:
+        archived_query = archived_query.filter(
+            ArchivedAuditLog.analyst_id == current_user.id
+        )
+    entries = archived_query.order_by(
+        ArchivedAuditLog.archived_at.desc(),
+        ArchivedAuditLog.id.desc(),
+    ).all()
+    cutoff = utc_now() - timedelta(days=ARCHIVE_RETENTION_DAYS)
+    db.session.commit()
+    return render_template(
+        "archive.html",
+        entries=entries,
+        archive_retention_days=ARCHIVE_RETENTION_DAYS,
+        restore_cutoff=cutoff,
+    )
+
+
+@app.post("/audit-archive/<int:archived_id>/restore")
+@login_required
+@analyst_required
+@csrf_protected
+def restore_audit_record(archived_id):
+    entry = db.session.get(ArchivedAuditLog, archived_id)
+    if entry is None:
+        abort(404)
+    if not current_user.is_administrator and entry.analyst_id != current_user.id:
+        abort(403)
+
+    cutoff = utc_now() - timedelta(days=ARCHIVE_RETENTION_DAYS)
+    if entry.archived_at < cutoff:
+        db.session.delete(entry)
+        db.session.commit()
+        flash("This archive has expired and can no longer be restored.", "error")
+        return redirect(url_for("audit_archive"))
+
+    if db.session.get(AuditLog, archived_id) is not None:
+        flash("This record is already in audit history.", "error")
+        return redirect(url_for("audit_archive"))
+
+    db.session.add(_copy_archive_to_audit(entry))
+    db.session.delete(entry)
+    db.session.commit()
+    flash(f"Audit record #{archived_id} restored.", "success")
+    return redirect(url_for("audit_log"))
+
+
+@app.get("/audit-log/download.pdf")
+@login_required
+@analyst_required
+def download_audit_history_pdf():
+    scope = request.args.get("scope", "filtered").strip().lower()
+    record_id = request.args.get("record_id", type=int)
+
+    records_query = _reviewed_audit_query()
+    if not current_user.is_administrator:
+        records_query = records_query.filter(
+            AuditLog.analyst_id == current_user.id
+        )
+
+    if scope == "record" and record_id is not None:
+        records_query = records_query.filter(AuditLog.id == record_id)
+        entries = records_query.order_by(
+            AuditLog.timestamp.desc(), AuditLog.id.desc()
+        ).all()
+        filename = f"webguard-audit-history-record-{record_id}.pdf"
+    elif scope == "all":
+        entries = records_query.order_by(
+            AuditLog.timestamp.desc(), AuditLog.id.desc()
+        ).all()
+        filename = "webguard-audit-history-all.pdf"
+    else:
+        scope = "filtered"
+        query_text = request.args.get("q", "").strip()[:200]
+        requested_verdict_filter = request.args.get("verdict", "").strip()
+        verdict_filter = next(
+            (
+                verdict
+                for verdict in AUDIT_VERDICTS
+                if verdict.casefold() == requested_verdict_filter.casefold()
+            ),
+            requested_verdict_filter,
+        )
+        records_query = _filtered_audit_query(
+            query_text, verdict_filter, records_query
+        )
+        entries = records_query.order_by(
+            AuditLog.timestamp.desc(), AuditLog.id.desc()
+        ).all()
+        filename = "webguard-audit-history-filtered.pdf"
+
+    if scope == "record" and not entries:
+        abort(404)
+
+    output = BytesIO()
+    page_width, page_height = letter
+    pdf = pdf_canvas.Canvas(output, pagesize=letter, pageCompression=0)
+    pdf.setTitle("WebGuard Audit History")
+    pdf.setAuthor("WebGuard")
+
+    def draw_header():
+        pdf.setFillColor(colors.HexColor("#0c1a2c"))
+        pdf.rect(0, page_height - 82, page_width, 82, fill=1, stroke=0)
+        pdf.setFillColor(colors.white)
+        pdf.setFont("Helvetica-Bold", 18)
+        pdf.drawString(44, page_height - 38, "WebGuard Audit History")
+        pdf.setFillColor(colors.HexColor("#d1dce9"))
+        pdf.setFont("Helvetica", 8)
+        pdf.drawString(
+            44,
+            page_height - 58,
+            f"{scope.title()} export  |  Generated {utc_now().strftime('%Y-%m-%d %H:%M UTC')}  |  {len(entries)} record(s)",
+        )
+
+    def draw_wrapped(label, value, y, font_size=9):
+        pdf.setFillColor(colors.HexColor("#64748b"))
+        pdf.setFont("Helvetica-Bold", font_size)
+        pdf.drawString(44, y, label)
+        label_width = pdf.stringWidth(label, "Helvetica-Bold", font_size)
+        available_width = page_width - 44 - 44 - label_width - 8
+        text = "" if value is None else str(value)
+        lines = simpleSplit(text, "Helvetica", font_size, available_width)
+        if not lines:
+            lines = [""]
+        pdf.setFillColor(colors.HexColor("#10243a"))
+        pdf.setFont("Helvetica", font_size)
+        for index, line in enumerate(lines):
+            pdf.drawString(
+                44 + label_width + 8,
+                y - index * (font_size + 3),
+                line,
+            )
+        return y - len(lines) * (font_size + 3)
+
+    draw_header()
+    y = page_height - 112
+
+    if not entries:
+        pdf.setFillColor(colors.HexColor("#64748b"))
+        pdf.setFont("Helvetica", 10)
+        pdf.drawString(44, y, "No audit records matched this export.")
+    else:
+        for entry in entries:
+            if y < 130:
+                pdf.showPage()
+                draw_header()
+                y = page_height - 112
+
+            evidence = _load_json_list(entry.evidence_json)
+            decision_history = _load_json_list(entry.decision_history_json)
+            reviewed_at = (
+                entry.reviewed_at.strftime("%Y-%m-%d %H:%M:%S UTC")
+                if entry.reviewed_at
+                else "Not reviewed"
+            )
+
+            pdf.setFillColor(colors.HexColor("#10243a"))
+            pdf.setFont("Helvetica-Bold", 12)
+            pdf.drawString(44, y, f"Record #{entry.id}")
+            y -= 19
+            y = draw_wrapped("Submitted URL:", entry.url, y)
+            y = draw_wrapped("Verdict:", entry.verdict, y)
+            y = draw_wrapped(
+                "Analyst:",
+                entry.analyst.username if entry.analyst else "Unknown analyst",
+                y,
+            )
+            y = draw_wrapped(
+                "Submitted:",
+                entry.timestamp.strftime("%Y-%m-%d %H:%M:%S UTC"),
+                y,
+            )
+            y = draw_wrapped("Reviewed:", reviewed_at, y)
+            y = draw_wrapped("Senior review:", entry.senior_review_status, y)
+            y = draw_wrapped("Analyst notes:", entry.analyst_notes or "None", y)
+            y = draw_wrapped("Senior feedback:", entry.senior_feedback or "None", y)
+
+            signal_lines = []
+            for item in evidence:
+                if isinstance(item, dict):
+                    title = item.get("title", "Evidence")
+                    detail = item.get("detail", "")
+                    state = item.get("state", "")
+                    signal_lines.append(f"{title}: {detail} ({state})")
+            y = draw_wrapped(
+                "Evidence:",
+                "; ".join(signal_lines) if signal_lines else "No evidence details",
+                y,
+            )
+
+            if decision_history:
+                y = draw_wrapped(
+                    "Decision history:",
+                    " | ".join(
+                        str(item) for item in decision_history
+                        if isinstance(item, dict)
+                    )
+                    if any(isinstance(item, dict) for item in decision_history)
+                    else "No decision details",
+                    y,
+                )
+
+            pdf.setStrokeColor(colors.HexColor("#d9e2ec"))
+            pdf.line(44, y - 8, page_width - 44, y - 8)
+            y -= 26
+
+    pdf.save()
+    response = Response(output.getvalue(), content_type="application/pdf")
+    response.headers["Content-Disposition"] = (
+        f'attachment; filename="{filename}"'
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.post("/audit-log/<int:audit_id>/feedback")
@@ -1090,7 +1372,7 @@ def save_verdict_feedback(audit_id):
             audit_id=entry.id,
         )
         db.session.commit()
-        flash("Feedback sent to the analyst for recheck.", "success")
+        flash("Marked FOR CHECKING for analyst recheck.", "success")
 
     return redirect(url_for("audit_log"))
 
@@ -1679,6 +1961,7 @@ with app.app_context():
     db.create_all()
     migrate_database()
     _archive_excess_verdicts()
+    _purge_expired_archives()
     db.session.commit()
 
 

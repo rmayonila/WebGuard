@@ -8,7 +8,7 @@ database_url = os.environ.get("WEBGUARD_DATABASE_URL")
 os.environ["WEBGUARD_DATABASE_URL"] = "sqlite://"
 
 import app as app_module
-from app import app, migrate_database, _archive_excess_verdicts
+from app import app, migrate_database, _archive_excess_verdicts, _copy_audit_to_archive, utc_now
 from models import (
     ANALYST_VERDICT_OPTIONS,
     AUDIT_VERDICTS,
@@ -482,7 +482,7 @@ class RoleAccessTests(unittest.TestCase):
         self.assertIn(b"SUSPICIOUS", dashboard.data)
         audit_log = senior_client.get("/audit-log")
         self.assertIn(b"Please verify the destination domain.", audit_log.data)
-        self.assertIn(b"Feedback sent", audit_log.data)
+        self.assertIn(b"FOR CHECKING", audit_log.data)
         feedback_textarea = audit_log.data.split(
             f'<textarea id="senior-feedback-{self.pending_entry_id}"'.encode(),
             1,
@@ -862,13 +862,21 @@ class RoleAccessTests(unittest.TestCase):
             db.session.commit()
 
         client, _csrf_token = self._login("analyst")
+        first_page = client.get("/queue")
+        self.assertEqual(first_page.status_code, 200)
+        self.assertIn(b"queue-19.example/path", first_page.data)
+        self.assertLess(
+            first_page.data.index(b"queue-19.example/path"),
+            first_page.data.index(b"queue-18.example/path"),
+        )
+
         response = client.get("/queue?page=2")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Page 2 of 2", response.data)
         self.assertIn(b"21 URL(s)", response.data)
-        self.assertIn(b"queue-19.example/path", response.data)
-        self.assertNotIn(b"queue-18.example/path", response.data)
+        self.assertIn(b"pending.example/path", response.data)
+        self.assertNotIn(b"queue-00.example/path", response.data)
 
     def test_junior_dashboard_charts_weekly_submissions_and_limits_history_preview(self):
         with app.app_context():
@@ -1104,6 +1112,108 @@ class RoleAccessTests(unittest.TestCase):
         self.assertEqual(safe_results.count(b"<tr>"), 1)
         self.assertIn(b'data-verdict="SAFE"', safe_results)
         self.assertNotIn(b'data-verdict="SUSPICIOUS"', safe_results)
+
+    def test_audit_history_can_choose_filtered_complete_or_single_pdf_download(self):
+        client, _csrf_token = self._login("administrator")
+
+        history = client.get("/audit-log")
+        self.assertEqual(history.status_code, 200)
+        self.assertIn(b'audit-history-toolbar', history.data)
+        self.assertIn(b'audit-history-export', history.data)
+        self.assertIn(b'<option value="filtered">Current filtered history</option>', history.data)
+        self.assertIn(b'<option value="all">All available history</option>', history.data)
+        self.assertIn(b'audit-history-download-button', history.data)
+        self.assertIn(b'audit-history-pdf-button', history.data)
+
+        filtered_pdf = client.get("/audit-log/download.pdf?scope=filtered&verdict=SAFE")
+        complete_pdf = client.get("/audit-log/download.pdf?scope=all")
+        single_pdf = client.get(
+            f"/audit-log/download.pdf?scope=record&record_id={self.other_entry_id}"
+        )
+
+        for response in (filtered_pdf, complete_pdf, single_pdf):
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.mimetype, "application/pdf")
+            self.assertTrue(response.data.startswith(b"%PDF-"))
+            self.assertIn(b"WebGuard Audit History", response.data)
+
+        self.assertIn(
+            "attachment; filename=",
+            filtered_pdf.headers["Content-Disposition"],
+        )
+        self.assertIn(
+            "attachment; filename=",
+            complete_pdf.headers["Content-Disposition"],
+        )
+        self.assertIn(
+            f"record-{self.other_entry_id}.pdf",
+            single_pdf.headers["Content-Disposition"],
+        )
+
+        analyst_client, _csrf_token = self._login("analyst")
+        self.assertEqual(
+            analyst_client.get(
+                f"/audit-log/download.pdf?scope=record&record_id={self.other_entry_id}"
+            ).status_code,
+            404,
+        )
+
+    def test_admin_can_archive_and_restore_audit_record(self):
+        admin_client, csrf_token = self._login("administrator")
+
+        history = admin_client.get("/audit-log")
+        self.assertIn(b"audit-history-archive-button", history.data)
+        self.assertIn(b"href=\"/audit-archive\"", history.data)
+
+        archive_response = admin_client.post(
+            f"/audit-log/{self.other_entry_id}/archive",
+            data={"csrf_token": csrf_token},
+        )
+        self.assertEqual(archive_response.status_code, 302)
+
+        with app.app_context():
+            self.assertIsNone(db.session.get(AuditLog, self.other_entry_id))
+            archived = db.session.get(ArchivedAuditLog, self.other_entry_id)
+            self.assertIsNotNone(archived)
+            self.assertLessEqual(
+                (utc_now() - archived.archived_at).days,
+                0,
+            )
+
+        archive_page = admin_client.get("/audit-archive")
+        self.assertEqual(archive_page.status_code, 200)
+        self.assertIn(b"other.example/path", archive_page.data)
+        self.assertIn(b"Restore", archive_page.data)
+        self.assertIn(b"10 days", archive_page.data)
+
+        restore_response = admin_client.post(
+            f"/audit-archive/{self.other_entry_id}/restore",
+            data={"csrf_token": csrf_token},
+        )
+        self.assertEqual(restore_response.status_code, 302)
+
+        with app.app_context():
+            self.assertIsNotNone(db.session.get(AuditLog, self.other_entry_id))
+            self.assertIsNone(
+                db.session.get(ArchivedAuditLog, self.other_entry_id)
+            )
+
+    def test_archive_records_expire_after_ten_days(self):
+        admin_client, _csrf_token = self._login("administrator")
+        with app.app_context():
+            entry = db.session.get(AuditLog, self.other_entry_id)
+            archived = _copy_audit_to_archive(entry)
+            archived.archived_at = utc_now() - timedelta(days=11)
+            db.session.add(archived)
+            db.session.commit()
+
+        archive_page = admin_client.get("/audit-archive")
+        self.assertEqual(archive_page.status_code, 200)
+        self.assertNotIn(b"other.example/path", archive_page.data)
+        with app.app_context():
+            self.assertIsNone(
+                db.session.get(ArchivedAuditLog, self.other_entry_id)
+            )
 
     def test_senior_can_download_csv_report_safely(self):
         client, _csrf_token = self._login("administrator")

@@ -50,6 +50,9 @@
               <a class="sidebar-link{% if request.endpoint == 'audit_log' %} active{% endif %}" href="{{ url_for('audit_log') }}">
                 <span class="sidebar-icon" aria-hidden="true">☷</span>Review History
               </a>
+              <a class="sidebar-link{% if request.endpoint in ['audit_archive', 'restore_audit_record'] %} active{% endif %}" href="{{ url_for('audit_archive') }}">
+                <span class="sidebar-icon" aria-hidden="true">▣</span>Archive
+              </a>
             {% endif %}
             {% if current_user.is_administrator %}
               <p class="nav-group-title">Monitoring</p>
@@ -58,6 +61,9 @@
               </a>
               <a class="sidebar-link{% if request.endpoint == 'audit_log' %} active{% endif %}" href="{{ url_for('audit_log') }}">
                 <span class="sidebar-icon" aria-hidden="true">☷</span>Audit History
+              </a>
+              <a class="sidebar-link{% if request.endpoint in ['audit_archive', 'restore_audit_record'] %} active{% endif %}" href="{{ url_for('audit_archive') }}">
+                <span class="sidebar-icon" aria-hidden="true">▣</span>Archive
               </a>
               <p class="nav-group-title">Administration</p>
               <a class="sidebar-link{% if request.endpoint == 'admin' %} active{% endif %}" href="{{ url_for('admin') }}">
@@ -80,11 +86,12 @@
               {% elif request.endpoint == "review_queue" %}Analyst Queue
               {% elif request.endpoint == "analyze_url" %}Analyze URL
               {% elif request.endpoint == "audit_log" %}{{ "Audit History" if current_user.is_administrator else "Review History" }}
+              {% elif request.endpoint in ["audit_archive", "restore_audit_record"] %}Archive
               {% elif request.endpoint == "review" %}Verdict Details
               {% elif request.endpoint == "admin" %}Administration
               {% else %}Dashboard{% endif %}
             </strong>
-            <span>WebGuard / {% if request.endpoint == "reports" %}Verdict Reports{% elif request.endpoint == "analyze_url" %}URL Analysis{% elif request.endpoint == "review_queue" %}Analyst Queue{% elif request.endpoint == "audit_log" %}{{ "Audit History" if current_user.is_administrator else "Review History" }}{% elif request.endpoint == "review" %}Verdict Details{% elif request.endpoint == "admin" %}SOC Settings{% else %}SOC Risk Evaluator{% endif %}</span>
+            <span>WebGuard / {% if request.endpoint == "reports" %}Verdict Reports{% elif request.endpoint == "analyze_url" %}URL Analysis{% elif request.endpoint == "review_queue" %}Analyst Queue{% elif request.endpoint == "audit_log" %}{{ "Audit History" if current_user.is_administrator else "Review History" }}{% elif request.endpoint in ["audit_archive", "restore_audit_record"] %}Archive{% elif request.endpoint == "review" %}Verdict Details{% elif request.endpoint == "admin" %}SOC Settings{% else %}SOC Risk Evaluator{% endif %}</span>
           </div>
           <div class="nav-right">
             <div class="notification-center" data-notification-center>
